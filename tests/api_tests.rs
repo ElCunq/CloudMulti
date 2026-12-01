@@ -83,8 +83,24 @@ async fn test_account_crud_and_endpoints() {
     let body_bytes = axum::body::to_bytes(response.into_body(), 1024 * 64).await.unwrap();
     let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
     assert!(body_str.contains("My Personal Account"));
-    assert!(!body_str.contains("my_fake_cf_token")); // Ensure token is not leaked!
+    assert!(!body_str.contains("my_fake_cf_token")); // Ensure token is not leaked in list!
     assert!(!body_str.contains(&enc_token)); // Ensure encrypted token is not leaked either!
+
+    // 3b. GET /api/accounts/test-id-1/token should decrypt and return the token
+    let response = app.clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/accounts/test-id-1/token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("Failed to execute request");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body_bytes = axum::body::to_bytes(response.into_body(), 1024 * 64).await.unwrap();
+    let body_str = String::from_utf8(body_bytes.to_vec()).unwrap();
+    assert!(body_str.contains("my_fake_cf_token"));
 
     // 4. DELETE /api/accounts/test-id-1
     let response = app.clone()

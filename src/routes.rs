@@ -22,6 +22,7 @@ pub fn build_router(state: AppState) -> Router {
         // Accounts
         .route("/accounts", post(accounts::create_account).get(accounts::list_accounts))
         .route("/accounts/:id", delete(accounts::delete_account))
+        .route("/accounts/:id/token", get(accounts::reveal_account_token))
         // Zones
         .route("/zones", get(zones::list_zones).post(zones::create_zone))
         // DNS Records per Zone

@@ -492,28 +492,95 @@ function renderAccountsTable() {
         <tr>
           <th>Account Label</th>
           <th>Added On</th>
-          <th>Token Status</th>
+          <th>API Token</th>
           <th style="text-align: right;">Action</th>
         </tr>
       </thead>
       <tbody>
         ${accountsList.map(acc => `
           <tr>
-            <td><strong style="color: var(--foreground);">${acc.account_name}</strong></td>
-            <td>${new Date(acc.created_at).toLocaleDateString()}</td>
+            <td><strong style="color: var(--foreground);">${escapeHtml(acc.account_name)}</strong></td>
+            <td style="white-space: nowrap;">${new Date(acc.created_at).toLocaleDateString()}</td>
             <td>
-              <span class="status-badge active" style="font-size: 0.725rem;">
-                <span class="status-dot"></span> AES-GCM Encrypted
-              </span>
+              <div id="token-display-${acc.id}" style="display: flex; align-items: center; gap: 6px;">
+                <span class="status-badge active" style="font-size: 0.725rem;">
+                  <span class="status-dot"></span> AES-GCM Encrypted
+                </span>
+              </div>
             </td>
-            <td style="text-align: right;">
-              <button class="btn btn-danger btn-sm" onclick="handleDeleteAccount('${acc.id}', '${acc.account_name}')">Delete</button>
+            <td style="text-align: right; white-space: nowrap;">
+              <button class="btn btn-secondary btn-sm" id="btn-reveal-${acc.id}" onclick="handleRevealAccountToken('${acc.id}')" style="margin-right: 4px;">Show</button>
+              <button class="btn btn-secondary btn-sm" onclick="handleCopyAccountToken('${acc.id}', '${escapeHtml(acc.account_name)}')" style="margin-right: 4px;">Copy</button>
+              <button class="btn btn-danger btn-sm" onclick="handleDeleteAccount('${acc.id}', '${escapeHtml(acc.account_name)}')">Delete</button>
             </td>
           </tr>
         `).join('')}
       </tbody>
     </table>
   `;
+}
+
+const revealedTokensCache = {};
+
+async function fetchAccountToken(id) {
+  if (revealedTokensCache[id]) return revealedTokensCache[id];
+  const resp = await fetch(`/api/accounts/${id}/token`);
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(data.error || 'Failed to decrypt token');
+  revealedTokensCache[id] = data.api_token;
+  return data.api_token;
+}
+
+async function handleRevealAccountToken(id) {
+  const displayEl = document.getElementById(`token-display-${id}`);
+  const btn = document.getElementById(`btn-reveal-${id}`);
+  if (!displayEl || !btn) return;
+
+  if (btn.dataset.revealed === 'true') {
+    displayEl.innerHTML = `
+      <span class="status-badge active" style="font-size: 0.725rem;">
+        <span class="status-dot"></span> AES-GCM Encrypted
+      </span>
+    `;
+    btn.textContent = 'Show';
+    btn.dataset.revealed = 'false';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = '...';
+  try {
+    const token = await fetchAccountToken(id);
+    displayEl.innerHTML = `<code class="code-pill" style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; max-width: 240px; overflow-x: auto; user-select: all;">${escapeHtml(token)}</code>`;
+    btn.textContent = 'Hide';
+    btn.dataset.revealed = 'true';
+  } catch (err) {
+    showToast(`Failed to reveal token: ${err.message}`, 'error');
+    btn.textContent = 'Show';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleCopyAccountToken(id, name) {
+  try {
+    const token = await fetchAccountToken(id);
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(token);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = token;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    showToast(`API token for "${name}" copied to clipboard!`, 'success');
+  } catch (err) {
+    showToast(`Failed to copy token: ${err.message}`, 'error');
+  }
 }
 
 async function handleCreateAccount(event) {

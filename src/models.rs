@@ -13,6 +13,13 @@ pub struct AccountResponse {
     pub created_at: String,
 }
 
+#[derive(Debug, Serialize)]
+pub struct AccountTokenResponse {
+    pub id: String,
+    pub account_name: String,
+    pub api_token: String,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CreateZoneRequest {
     pub account_id: String,

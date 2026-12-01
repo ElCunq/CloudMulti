@@ -5,7 +5,7 @@ use axum::{
     Json,
 };
 use crate::error::AppError;
-use crate::models::{AccountResponse, CreateAccountRequest};
+use crate::models::{AccountResponse, AccountTokenResponse, CreateAccountRequest};
 use crate::state::AppState;
 
 pub async fn create_account(
@@ -68,4 +68,23 @@ pub async fn delete_account(
     }
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn reveal_account_token(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, AppError> {
+    let record = state
+        .db
+        .get_account(&id)
+        .await?
+        .ok_or_else(|| AppError::AccountNotFound(id))?;
+
+    let api_token = state.crypto.decrypt(&record.encrypted_token)?;
+
+    Ok(Json(AccountTokenResponse {
+        id: record.id,
+        account_name: record.account_name,
+        api_token,
+    }))
 }
